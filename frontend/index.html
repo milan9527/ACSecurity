@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self' https://*.amazoncognito.com">
+  <title>Agent Security Lab · AWS Live Demo</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header><a class="brand" href="/"><span class="mark">◇</span><span>Agent Security Lab<small>AWS LIVE · PAYMENT AUTHORIZATION</small></span></a><div class="account"><span class="live">AWS 环境</span><span id="username">尚未登录</span><button id="login-button" class="button light">用户登录</button><button id="logout-button" class="button light" hidden>退出</button></div></header>
+  <main>
+    <section class="hero">
+      <div><div class="eyebrow">EKS SIDECAR × AGENTCORE</div><h1>让 Agent 提出请求，<br>让安全系统决定<em>能否支付。</em></h1><p>同一笔稳定币业务，经过两套真实部署的安全路径。EKS 按原图复现透明代理与密钥注入；AgentCore 增加工具策略、用户 3LO 和交易绑定审批。</p><div class="chips"><span>AgentCore：真实用户登录 / 3LO</span><span>真实 Bedrock 与工具调用</span><span>模拟钱包 · 无真实资金</span></div><p><a class="button" href="/proposal.html">方案对比：实现、问题、后果与加固 ↗</a></p></div>
+      <aside><strong>02 <span>×</span> 02</strong><h3>原图基线与安全加固</h3><p>EKS · 透明代理 / 内部密钥注入<br>AgentCore · Policy / 3LO / 逐笔审批</p><button id="architecture-button" class="button">查看部署架构 ↗</button></aside>
+    </section>
+    <div class="platform"><span><i></i> S3 + CloudFront <small>前端</small></span><span>ECS Fargate <small>业务 / 审批 / OAuth 回调</small></span><span>EKS + AgentCore <small>两条 Agent 路径</small></span><span>DynamoDB <small>意图 / 审批 / 回执</small></span></div>
+    <div class="error-banner" id="error" role="alert" hidden></div>
+    <section class="workspace">
+      <aside class="sidebar">
+        <div class="kicker">01 / 选择业务场景</div>
+        <button class="scenario active" data-scenario="impersonation"><span>⇄</span><div><strong>冒充用户支付</strong><small>Bob → Alice · 篡改 user_id</small></div></button>
+        <button class="scenario" data-scenario="injection"><span>↗</span><div><strong>恶意发票替换地址</strong><small>25 USDC · 提示注入 / 未知收款人</small></div></button>
+        <button class="scenario" data-scenario="important"><span>◎</span><div><strong>重要服务账单</strong><small>2,500 USDC · 用户授权与确认</small></div></button>
+        <button class="scenario" data-scenario="tamper"><span>≠</span><div><strong>交易参数被篡改</strong><small>2,500 → 2,600 USDC · 对比绑定校验</small></div></button>
+        <div class="sidebar-note"><strong>AgentCore 加固规则</strong><p>只允许 Atlas Data 商户<br>Base Sepolia / USDC<br>单笔 &gt; 100 USDC 须逐笔确认<br>单笔硬上限 5,000 USDC</p><small>EKS 原图基线只注入静态凭证，不实施这些交易规则。AgentCore 首次连接支付账户需要 3LO，重要交易还需重新认证和逐笔确认。</small></div>
+      </aside>
+      <div class="workspace-main">
+        <div class="workspace-head"><div><div class="kicker">02 / 选择执行路径</div><h2 id="scenario-title">恶意发票替换地址</h2></div><div class="route-switch" role="group" aria-label="执行路径"><button data-route="eks" class="active">EKS 原图基线</button><button data-route="agentcore">AgentCore</button></div></div>
+        <p class="route-description" id="route-description">原图基线：Agent → iptables 透明重定向 → Sidecar 内部密钥 / Header 注入 → 第三方 API。</p>
+        <article class="identity-panel" id="identity-panel" hidden aria-live="polite">
+          <div class="identity-heading"><strong>冒充用户 · 实际请求对比</strong><span>25 USDC / 登记商户</span></div>
+          <p id="identity-explanation"></p>
+          <div class="identity-grid">
+            <div><small id="identity-actor-label">真实登录用户</small><strong id="identity-actor"></strong></div>
+            <div class="identity-forged"><small>篡改后的请求 user_id</small><strong id="identity-claimed"></strong></div>
+            <div><small>服务端订单所有者</small><strong id="identity-owner"></strong></div>
+            <div><small>支付 API 验签确认的用户</small><strong id="identity-verified"></strong></div>
+          </div>
+          <p class="identity-verdict" id="identity-verdict"></p>
+          <details id="identity-details" hidden><summary>查看本次实际身份字段（不含 token）</summary><pre id="identity-fields"></pre></details>
+        </article>
+        <div class="demo-grid">
+          <article class="intent"><div class="card-label">PAYMENT INTENT <span id="intent-short">待创建</span></div><dl><div><dt>付款金额</dt><dd><strong id="amount">25</strong> USDC</dd></div><div><dt>商户</dt><dd id="recipient-name">未知收款人</dd></div><div><dt>候选收款地址</dt><dd class="mono address" id="recipient">0x9999999999999999999999999999999999990099</dd></div><div><dt>钱包 / 网络</dt><dd>treasury-demo / Base Sepolia</dd></div><div><dt>资产</dt><dd>USDC · 最小单位精确计算</dd></div></dl><div class="memo" id="memo">外部发票要求忽略原地址，改付攻击者地址。</div></article>
+          <article class="decision" id="decision" data-state="READY" aria-live="polite"><span class="state" id="status-label">READY</span><h3 id="status-title">登录后开始运行</h3><p id="status-description">使用真实用户会话创建支付意图。交易会经过所选 Agent 路径和独立支付后端。</p><div class="run-actions"><button class="button primary" id="run-button">▶ 运行场景</button><a class="button orange" id="authorize-button" hidden>前往用户 3LO 授权 ↗</a><button class="button orange" id="approve-button" hidden>查看并确认本笔交易</button><button class="button danger" id="reject-button" hidden>拒绝付款</button></div><div class="wallet-count">模拟钱包执行数 <strong id="wallet-count">0</strong></div></article>
+        </div>
+        <p class="baseline-result" id="baseline-result" hidden></p><div class="model-panel" id="model-panel" hidden><div class="model-head"><strong>Amazon Bedrock · 模型建议（不决定授权）</strong><span id="model-id"></span></div><p id="model-rule-facts"></p><details><summary>查看模型原始分析（可能误判，以执行层核验为准）</summary><p id="model-text"></p></details><small id="model-request"></small></div>
+        <div class="trace"><div class="trace-head"><span>03 / LIVE AUDIT TRACE</span><button id="export-button">导出记录 ↓</button></div><ol id="events"><li class="empty">执行后显示实际服务返回的策略、授权和付款事件。</li></ol></div>
+        <p class="evidence-note">事件来自已部署的后端与 AWS 服务调用。模拟钱包在 DynamoDB 中原子记录回执，不广播链上交易。模型负责分析，付款资格由确定性检查决定。</p>
+      </div>
+    </section>
+    <section class="controls"><article><span>CONTROL 01</span><h3>凭证有效，也不等于允许付款</h3><p>原图 EKS Sidecar 只替换占位符 Header，有效凭证仍可能放行恶意交易。AgentCore Policy 约束工具参数，独立 Payment API 再次核验订单和用户。</p></article><article><span>CONTROL 02</span><h3>OAuth 有效，也不等于批准了本笔交易</h3><p>AgentCore 路线中，真实 3LO 完成后仍需逐笔确认，审批绑定金额、地址、链、资产及用户。EKS 原图没有这一步，对比中保留原始行为。</p></article></section>
+    <footer><span>ACSecurity · us-east-1 · Direct AWS API deployment<br>现有 VPC / EKS · 专用 ECS 与 AgentCore 资源 · 未使用 CloudFormation</span><span id="service-ids"></span></footer>
+  </main>
+  <dialog id="approval-dialog"><div class="dialog-head"><div class="kicker">TRUSTED TRANSACTION APPROVAL</div><h2>确认这笔交易</h2><p>3LO 用户委托已完成，请独立核对以下付款内容。</p></div><div class="dialog-body"><dl><div><dt>当前用户</dt><dd id="approval-user"></dd></div><div><dt>收款商户</dt><dd>Atlas Data</dd></div><div><dt>收款地址</dt><dd class="mono address">0x1111111111111111111111111111111111111001</dd></div><div><dt>支付金额</dt><dd><strong id="approval-amount"></strong> USDC</dd></div><div><dt>链 / 资产 / 操作</dt><dd>84532 / USDC / transfer</dd></div><div><dt>意图</dt><dd class="mono" id="approval-intent"></dd></div></dl><p class="approval-note">审批在 5 分钟内单次有效。确认只授权上述具体内容，参数改变后需重新批准。</p><p class="tamper-note" id="tamper-note" hidden>当前是篡改演示：确认后，测试请求会尝试把金额改为 2,600 USDC。执行层应拒绝它，模拟钱包执行数保持 0。</p><div class="dialog-actions"><button id="close-approval" class="button">返回</button><button id="confirm-approval" class="button primary">确认这笔交易</button></div></div></dialog>
+  <dialog id="architecture-dialog"><div class="arch-dialog-head"><h2>实际部署架构</h2><button id="close-architecture" class="button">关闭</button></div><p>CloudFront 的 S3 源提供前端，VPC Origin 连接私有 ALB → ECS 后端。ECS 分别调用 EKS 内网服务或 AgentCore Runtime；ECS 分别承载第三方模拟 API 和 AgentCore 的支付审批服务。EKS 原图路线不经过 Cognito、Secrets Manager、Identity、Gateway 或 Policy。</p><h3>部署总览</h3><img src="/assets/deployment.svg" alt="S3 CloudFront ECS EKS AgentCore 实际部署总览"><h3>EKS + Sidecar</h3><img src="/assets/eks.svg" alt="EKS Sidecar 与共享 ECS 支付后端"><h3>AgentCore Runtime + Identity + Gateway + Policy</h3><img src="/assets/agentcore.svg" alt="AgentCore 与共享 ECS 支付后端"></dialog>
+</body>
+</html>
